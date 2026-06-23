@@ -11,20 +11,67 @@
 
 import torch
 import sys
+import os
 from datetime import datetime
 import numpy as np
 import random
+from PIL import Image
+import tifffile
 
 def inverse_sigmoid(x):
     return torch.log(x/(1-x))
 
-def PILtoTorch(pil_image, resolution):
-    resized_image_PIL = pil_image.resize(resolution)
-    resized_image = torch.from_numpy(np.array(resized_image_PIL)) / 255.0
-    if len(resized_image.shape) == 3:
-        return resized_image.permute(2, 0, 1)
+def load_image(image_path):
+    """
+    Load an image from disk. If `image_path` does not exist, fall back to the
+    same base name with a .png extension.
+
+    Returns a NumPy array of shape (H, W, C) with dtype float32 in [0, 1].
+    RGBA PNGs preserve the alpha channel (C=4); other images return C=3.
+    """
+    if not os.path.exists(image_path):
+        base, _ = os.path.splitext(image_path)
+        fallback_path = base + ".png"
+        if os.path.exists(fallback_path):
+            image_path = fallback_path
+        else:
+            raise FileNotFoundError(f"Could not find image {image_path} or fallback {fallback_path}")
+
+    ext = os.path.splitext(image_path)[1].lower()
+    if ext in (".tif", ".tiff"):
+        image = tifffile.imread(image_path)
+        if image.ndim == 2:
+            image = np.stack([image, image, image], axis=-1)
+        elif image.shape[-1] == 1:
+            image = np.repeat(image, 3, axis=-1)
     else:
-        return resized_image.unsqueeze(dim=-1).permute(2, 0, 1)
+        pil_image = Image.open(image_path)
+        pil_image.load()
+        if pil_image.mode == "RGBA":
+            image = np.array(pil_image).astype(np.float32) / 255.0
+        elif pil_image.mode == "RGB":
+            image = np.array(pil_image).astype(np.float32) / 255.0
+        elif pil_image.mode == "L":
+            gray = np.array(pil_image).astype(np.float32) / 255.0
+            image = np.stack([gray, gray, gray], axis=-1)
+        else:
+            image = np.array(pil_image.convert("RGB")).astype(np.float32) / 255.0
+
+    if image.dtype != np.float32:
+        image = image.astype(np.float32)
+
+    return image
+
+def image_to_torch(image_array, resolution):
+    """
+    Resize a NumPy image array (H, W, C) to `resolution` (width, height)
+    and return a torch tensor of shape (C, H, W).
+    """
+    import torch.nn.functional as F
+
+    tensor = torch.from_numpy(image_array).permute(2, 0, 1).unsqueeze(0).float()
+    resized = F.interpolate(tensor, size=resolution[::-1], mode="bilinear", align_corners=False)
+    return resized.squeeze(0)
 
 def get_expon_lr_func(
     lr_init, lr_final, lr_delay_steps=0, lr_delay_mult=1.0, max_steps=1000000

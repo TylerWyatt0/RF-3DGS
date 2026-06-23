@@ -21,7 +21,7 @@ RUN uv pip install \
     torchaudio==0.13.1 \
     --extra-index-url https://download.pytorch.org/whl/cu117
 
-RUN uv pip install plyfile tqdm setuptools ninja
+RUN uv pip install plyfile tqdm setuptools ninja tifffile
 
 COPY submodules /tmp/submodules
 

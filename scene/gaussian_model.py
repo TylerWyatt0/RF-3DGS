@@ -75,6 +75,7 @@ class GaussianModel:
         )
     
     def restore(self, model_args, training_args):
+        model_args = [x.cuda() if isinstance(x, torch.Tensor) else x for x in model_args]
         (self.active_sh_degree, 
         self._xyz, 
         self._features_dc, 

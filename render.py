@@ -15,7 +15,6 @@ import os
 from tqdm import tqdm
 from os import makedirs
 from gaussian_renderer import render
-import torchvision
 from utils.general_utils import safe_state
 from argparse import ArgumentParser
 from arguments import ModelParams, PipelineParams, get_combined_args
@@ -26,23 +25,24 @@ import tifffile
 def render_set(model_path, name, iteration, views, gaussians, pipeline, background):
     render_path = os.path.join(model_path, name, "ours_{}".format(iteration), "renders")
     gts_path = os.path.join(model_path, name, "ours_{}".format(iteration), "gt")
-    render_tiff_path = os.path.join(model_path, name, "ours_{}".format(iteration), "renders_tiff")
 
     makedirs(render_path, exist_ok=True)
     makedirs(gts_path, exist_ok=True)
-    makedirs(render_tiff_path, exist_ok=True)
 
     for idx, view in enumerate(tqdm(views, desc="Rendering progress")):
         rendering = render(view, gaussians, pipeline, background)["render"]
         gt = view.original_image[0:3, :, :]
-        torchvision.utils.save_image(rendering, os.path.join(render_path, '{0:05d}'.format(idx) + ".png"))
-        torchvision.utils.save_image(gt, os.path.join(gts_path, '{0:05d}'.format(idx) + ".png"))
 
         # save as 3-channel float32 TIFF
-        pred_float = rendering.detach().cpu().numpy().astype(np.float32)
+        pred_float = rendering.detach().cpu().numpy().astype(np.float32).transpose(1, 2, 0)
+        gt_float = gt.detach().cpu().numpy().astype(np.float32).transpose(1, 2, 0)
         tifffile.imwrite(
-            os.path.join(render_tiff_path, '{0:05d}'.format(idx) + ".tif"),
-            pred_float.transpose(1, 2, 0)
+            os.path.join(render_path, '{0:05d}'.format(idx) + ".tif"),
+            pred_float
+        )
+        tifffile.imwrite(
+            os.path.join(gts_path, '{0:05d}'.format(idx) + ".tif"),
+            gt_float
         )
 
 def render_sets(dataset : ModelParams, iteration : int, pipeline : PipelineParams, skip_train : bool, skip_test : bool):
